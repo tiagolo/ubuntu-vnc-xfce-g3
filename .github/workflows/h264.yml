@@ -1,0 +1,99 @@
+# Builds h264/Dockerfile (accetto/ubuntu-vnc-xfce-firefox-g3 + libavcodec60) and publishes it to GHCR.
+# A daily check rebuilds only when the upstream image digest changed (new Firefox/Ubuntu updates upstream).
+name: h264 image
+
+on:
+  push:
+    branches: [master]
+    paths: ['h264/**', '.github/workflows/h264.yml']
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild even if the upstream image did not change
+        type: boolean
+        default: false
+  schedule:
+    - cron: '30 5 * * *'
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: h264-image
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: docker.io/accetto/ubuntu-vnc-xfce-firefox-g3:latest
+  IMAGE: ghcr.io/${{ github.repository_owner }}/ubuntu-vnc-xfce-firefox-h264
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compare upstream digest with the one our image was built from
+        id: check
+        run: |
+          upstream=$(docker buildx imagetools inspect "$UPSTREAM" --format '{{json .Manifest}}' | jq -r .digest)
+          ours=$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{json .Image}}' 2>/dev/null \
+                 | jq -r '(.config.Labels // {})["org.opencontainers.image.base.digest"] // empty' || true)
+          echo "upstream=$upstream" >> "$GITHUB_OUTPUT"
+          echo "upstream $upstream / ours ${ours:-none}"
+          if [ "${{ github.event_name }}" = schedule ] && [ "$upstream" = "$ours" ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"; echo "Upstream unchanged: nothing to do."
+          elif [ "${{ github.event_name }}" = workflow_dispatch ] && [ "${{ inputs.force }}" != true ] && [ "$upstream" = "$ours" ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"; echo "Upstream unchanged (use force to rebuild)."
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - id: meta
+        if: steps.check.outputs.build == 'true'
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest
+            type=raw,value={{date 'YYYYMMDD'}}
+            type=sha,format=short
+          labels: |
+            org.opencontainers.image.base.name=${{ env.UPSTREAM }}
+            org.opencontainers.image.base.digest=${{ steps.check.outputs.upstream }}
+
+      - name: Build (local, for the smoke test)
+        if: steps.check.outputs.build == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: h264
+          build-args: BASE_IMAGE=docker.io/accetto/ubuntu-vnc-xfce-firefox-g3@${{ steps.check.outputs.upstream }}
+          load: true
+          tags: h264-smoke:test
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test (headless Firefox must play H.264 + AAC)
+        if: steps.check.outputs.build == 'true'
+        run: |
+          docker run --rm --entrypoint sh h264-smoke:test -c \
+            'ldconfig -p | grep -q "libavcodec.so.60" && firefox --version && python3 /opt/h264-smoke/smoke.py'
+
+      - name: Push
+        if: steps.check.outputs.build == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: h264
+          build-args: BASE_IMAGE=docker.io/accetto/ubuntu-vnc-xfce-firefox-g3@${{ steps.check.outputs.upstream }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
