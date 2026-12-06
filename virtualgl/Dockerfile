@@ -24,7 +24,6 @@ RUN apt-get update \
 # glvnd needs to know the NVIDIA EGL vendor library (the NVIDIA runtime injects the library itself)
 COPY 10_nvidia.json /usr/share/glvnd/egl_vendor.d/10_nvidia.json
 COPY firefox-gpu /usr/local/bin/firefox-gpu
-COPY gpu-prefs.js /usr/lib/firefox/defaults/pref/gpu-prefs.js
 RUN chmod 0755 /usr/local/bin/firefox-gpu
 
 # Ask the NVIDIA runtime for the graphics libraries (EGL/GL), not only compute/utility
