@@ -1,0 +1,49 @@
+# Builds virtualgl/Dockerfile (accetto/ubuntu-vnc-xfce-firefox-g3 + VirtualGL) and publishes it to GHCR.
+# Weekly run picks up new upstream images (Firefox updates).
+name: virtualgl image
+
+on:
+  push:
+    branches: [master]
+    paths: ['virtualgl/**', '.github/workflows/virtualgl.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * 1'
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/ubuntu-vnc-xfce-firefox-vgl
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest
+            type=raw,value={{date 'YYYYMMDD'}}
+            type=sha,format=short
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: virtualgl
+          pull: true
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

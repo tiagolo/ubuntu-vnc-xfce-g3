@@ -1,0 +1,8 @@
+#!/bin/sh
+# Firefox rendered on the NVIDIA GPU through VirtualGL (EGL back end, first EGL device).
+# Falls back to plain Firefox when no NVIDIA device is visible, so the image also runs without a GPU.
+# VGL_DISPLAY can override the device (e.g. egl1 or /dev/dri/card0).
+if [ -e /dev/nvidiactl ] && command -v vglrun >/dev/null 2>&1; then
+    exec vglrun -d "${VGL_DISPLAY:-egl}" firefox "$@"
+fi
+exec firefox "$@"
