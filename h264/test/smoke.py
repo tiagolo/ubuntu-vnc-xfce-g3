@@ -20,10 +20,14 @@ srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 url = f'http://127.0.0.1:{srv.server_address[1]}/smoke.html'
 with tempfile.TemporaryDirectory() as prof:
+    log = open(os.path.join(prof, 'firefox.log'), 'w+')
+    env = dict(os.environ, HOME=prof, MOZ_HEADLESS='1')  # a bare `docker run` may leave HOME unset or unwritable
     ff = subprocess.Popen(['firefox', '--headless', '--no-remote', '--profile', prof, url],
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                          stdout=log, stderr=subprocess.STDOUT, env=env)
     ok = done.wait(90)
     ff.kill(); ff.wait()
+    if not ok:
+        log.seek(0); print(log.read()[-4000:])
 print(json.dumps(result, indent=1))
 if not ok:
     sys.exit('FAIL: Firefox did not report back')
