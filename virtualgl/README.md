@@ -15,4 +15,7 @@ upstream Firefox updates). Everything else in this fork is untouched upstream co
 - Check: on the host, `nvidia-smi` lists a `firefox` process; in Firefox, `about:support` → Compositing shows
   `WebRender` (not `WebRender (Software)`).
 
+`gpu-prefs.js` (Firefox default prefs) turns on hardware WebRender and Firefox's GPU process. Measured on an animated
+test page (1024x768, RTX 2070): software 173% CPU, VirtualGL alone 116%, VirtualGL + these prefs 98%.
+
 The frames still travel GPU → memory → Xvnc → VNC client, so VNC encoding stays on the CPU.
