@@ -21,3 +21,7 @@ Do not enable Firefox's GPU process (`layers.gpu-process.enabled` / `force-enabl
 but never presents, so the kiosk window stays blank on top of the desktop and swallows input.
 
 The frames still travel GPU → memory → Xvnc → VNC client, so VNC encoding stays on the CPU.
+
+VirtualGL hands Xvnc the whole window on every frame. A page where only a small area animates (a Home Assistant
+dashboard with an animated weather card) gained nothing: 134% CPU vs 131% in software, and VNC traffic went from
+3-5 to ~24 Mbit/s. It only pays off when most of the screen changes (video, full-page animation).
